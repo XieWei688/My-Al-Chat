@@ -10,7 +10,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ping Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
         run: |
-          curl -s "${{ secrets.SUPABASE_URL }}/rest/v1/messages?select=id&limit=1" \
-          -H "apikey: ${{ secrets.SUPABASE_KEY }}" \
-          -H "Authorization: Bearer ${{ secrets.SUPABASE_KEY }}"
+          echo "🔔 Pinging Supabase at $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          URL="${SUPABASE_URL}/rest/v1/messages?select=id&limit=1"
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+            --max-time 30 \
+            "$URL" \
+            -H "apikey: ${SUPABASE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_KEY}")
+          echo "📡 HTTP status: ${HTTP_CODE}"
+
+          if [ "${HTTP_CODE}" -eq 200 ]; then
+            echo "✅ Supabase is alive!"
+          else
+            echo "❌ Ping failed with status ${HTTP_CODE}"
+            exit 1
+          fi
