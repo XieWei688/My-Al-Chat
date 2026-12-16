@@ -52,22 +52,21 @@ for msg in st.session_state.messages:
 if prompt := st.chat_input("想跟我说点什么？"):
     st.session_state.messages.append({"role": "user", "content": prompt})
     supabase.table("messages").insert({"role": "user", "content": prompt}).execute()
-    
+
     with st.chat_message("user"):
         st.write(prompt)
 
     with st.chat_message("assistant"):
         with st.spinner("AI 正在思考..."):
-            # 获取最近 10 句作为短期记忆
-            # 只保留合法角色，并确保 system 提示词在第一位
-        valid_roles = {"system", "user", "assistant"}
-recent_messages = [m for m in st.session_state.messages if m.get("role") in valid_roles]
+            # 过滤合法角色并确保 system 在前
+            valid_roles = {"system", "user", "assistant"}
+            recent_messages = [m for m in st.session_state.messages if m.get("role") in valid_roles]
 
-if not recent_messages or recent_messages[0]["role"] != "system":
-    recent_messages = [{"role": "system", "content": "你是一个幽默、专业的AI助手。"}] + recent_messages
+            if not recent_messages or recent_messages[0]["role"] != "system":
+                recent_messages = [{"role": "system", "content": "你是一个幽默、专业的AI助手。"}] + recent_messages
 
-recent_messages = recent_messages[:1] + recent_messages[-10:]
-            
+            recent_messages = recent_messages[:1] + recent_messages[-10:]
+
             response = client.chat.completions.create(
                 model="deepseek-chat",
                 messages=recent_messages
@@ -76,6 +75,7 @@ recent_messages = recent_messages[:1] + recent_messages[-10:]
             st.write(ai_reply)
 
     st.session_state.messages.append({"role": "assistant", "content": ai_reply})
+    supabase.table("messages").insert({"role": "assistant", "content": ai_reply}).execute()
     supabase.table("messages").insert({"role": "assistant", "content": ai_reply}).execute()
 
     # ==========================================
