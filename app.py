@@ -60,7 +60,7 @@ if prompt := st.chat_input("想跟我说点什么？"):
         with st.spinner("AI 正在思考..."):
             # 获取最近 10 句作为短期记忆
             # 只保留合法角色，并确保 system 提示词在第一位
-valid_roles = {"system", "user", "assistant"}
+        valid_roles = {"system", "user", "assistant"}
 recent_messages = [m for m in st.session_state.messages if m.get("role") in valid_roles]
 
 if not recent_messages or recent_messages[0]["role"] != "system":
