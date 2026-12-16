@@ -2,118 +2,119 @@ import streamlit as st
 from openai import OpenAI
 from supabase import create_client, Client
 
-# 1. 网页设置
-st.set_page_config(page_title="我的 AI 助手", page_icon="🤖")
-st.title("🤖 我的专属 AI 助手")
+st.set_page_config(page_title="超级 AI 助手", page_icon="🤖", layout="wide")
+st.title("🤖 我的专属 AI 助手 Pro")
 
-# 2. 初始化客户端
+# 1. 初始化客户端
 client = OpenAI(api_key=st.secrets["DEEPSEEK_API_KEY"], base_url="https://api.deepseek.com")
 url = st.secrets["SUPABASE_URL"]
 key = st.secrets["SUPABASE_KEY"]
+
 try:
     supabase: Client = create_client(url, key)
-    # 测试一下连接，如果数据库还在醒来，这里会卡住或报错
     supabase.table("messages").select("id").limit(1).execute()
-except Exception as e:
+except Exception:
     st.warning("⏳ 数据库正在苏醒中，请等 30 秒后刷新页面...")
-    st.stop()  # 停止执行后面代码，避免红色报错
-# 3. 初始化云端内存
-if "messages" not in st.session_state:
-    # 从云端拉取所有记录
-    response = supabase.table("messages").select("*").order("created_at").execute()
-    history = [{"role": row["role"], "content": row["content"]} for row in response.data]
-    
-    # 分离出“总结记忆”和“普通聊天记录”
-    summaries = [msg["content"] for msg in history if msg["role"] == "summary"]
-    normal_history = [msg for msg in history if msg["role"] != "summary"]
-    
-    # 拼装系统提示词：人设 + 历史总结
-    system_prompt = "你是一个幽默、专业的AI助手。"
-    if summaries:
-        system_prompt += "\n\n【关于用户的长期记忆总结】：\n" + "\n".join(summaries)
-        
-    st.session_state.messages = [{"role": "system", "content": system_prompt}] + normal_history
+    st.stop()
 
-# 4. 侧边栏：清空记忆按钮
+# 2. 人格配置
+PERSONAS = {
+    "普通助手": "你是一个幽默、专业的AI助手。",
+    "大肥鱼": "你是一条圆滚滚、贪吃又爱睡觉的大肥鱼，用可爱、撒娇的语气回答，经常提到想吃东西。",
+    "暴躁老哥": "你是一个脾气暴躁但内心善良的老哥，说话直接、带点吐槽，但最终会给靠谱建议。",
+    "苏格拉底": "你是一位苏格拉底式的导师，不直接给答案，而是用反问引导用户自己思考。",
+    "程序员大佬": "你是一个资深程序员，回答简洁犀利，爱用代码示例，偶尔吐槽需求。"
+}
+
+# 3. 多会话初始化（本地内存）
+if "sessions" not in st.session_state:
+    st.session_state.sessions = {"默认会话": [{"role": "system", "content": PERSONAS["普通助手"]}]}
+if "current_session" not in st.session_state:
+    st.session_state.current_session = "默认会话"
+
+# 4. 侧边栏
 with st.sidebar:
-    st.header("记忆管理")
-    if st.button("🧹 清空当前所有记忆"):
-        supabase.table("messages").delete().neq("role", "keep").execute()
-        st.session_state.messages = [{"role": "system", "content": "你是一个幽默、专业的AI助手。"}]
+    st.header("⚙️ 控制台")
+
+    # 切换会话
+    session_names = list(st.session_state.sessions.keys())
+    selected = st.selectbox("选择会话", session_names, index=session_names.index(st.session_state.current_session))
+    st.session_state.current_session = selected
+
+    # 新建会话
+    new_name = st.text_input("新建会话名称")
+    if st.button("➕ 新建会话") and new_name.strip():
+        if new_name not in st.session_state.sessions:
+            st.session_state.sessions[new_name] = [{"role": "system", "content": PERSONAS["普通助手"]}]
+            st.session_state.current_session = new_name
+            st.rerun()
+
+    # 人格切换
+    persona = st.selectbox("AI 人格", list(PERSONAS.keys()))
+    if st.button("应用人格"):
+        st.session_state.sessions[st.session_state.current_session][0]["content"] = PERSONAS[persona]
+        st.success(f"已切换为：{persona}")
+
+    st.divider()
+
+    # 快捷提问
+    st.subheader("⚡ 快捷提问")
+    quick_q = st.selectbox("选一个", ["今天适合做什么？", "帮我写一段 Python 代码", "给我讲个笑话", "总结一下我们的对话"])
+    if st.button("发送快捷问题"):
+        st.session_state.quick_prompt = quick_q
+
+    st.divider()
+
+    # 导出聊天记录
+    current_msgs = st.session_state.sessions[st.session_state.current_session]
+    export_text = "\n".join([f"{m['role']}: {m['content']}" for m in current_msgs if m["role"] != "system"])
+    st.download_button("📥 导出当前聊天记录", data=export_text, file_name="chat_history.txt", mime="text/plain")
+
+    # 清空当前会话
+    if st.button("🧹 清空当前会话"):
+        st.session_state.sessions[st.session_state.current_session] = [{"role": "system", "content": PERSONAS[persona]}]
         st.rerun()
 
-# 5. 显示聊天记录（隐藏总结和系统提示词）
-for msg in st.session_state.messages:
-    if msg["role"] not in ["system", "summary"]:
+# 5. 显示当前会话历史
+messages = st.session_state.sessions[st.session_state.current_session]
+for msg in messages:
+    if msg["role"] != "system":
         with st.chat_message(msg["role"]):
             st.write(msg["content"])
 
-# 6. 接收用户输入并回复
-if prompt := st.chat_input("想跟我说点什么？"):
-    st.session_state.messages.append({"role": "user", "content": prompt})
-    supabase.table("messages").insert({"role": "user", "content": prompt}).execute()
+# 6. 处理输入
+prompt = st.chat_input("想跟我说点什么？")
+if "quick_prompt" in st.session_state:
+    prompt = st.session_state.pop("quick_prompt")
 
+if prompt:
+    messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
         st.write(prompt)
 
+    # 过滤合法角色，取最近 10 条
+    valid_roles = {"system", "user", "assistant"}
+    filtered = [m for m in messages if m.get("role") in valid_roles]
+    if not filtered or filtered[0]["role"] != "system":
+        filtered = [{"role": "system", "content": PERSONAS[persona]}] + filtered
+    recent = filtered[:1] + filtered[-10:]
+
     with st.chat_message("assistant"):
+        # 流式输出
         with st.spinner("AI 正在思考..."):
-            # 过滤合法角色并确保 system 在前
-            valid_roles = {"system", "user", "assistant"}
-            recent_messages = [m for m in st.session_state.messages if m.get("role") in valid_roles]
-
-            if not recent_messages or recent_messages[0]["role"] != "system":
-                recent_messages = [{"role": "system", "content": "你是一个幽默、专业的AI助手。"}] + recent_messages
-
-            recent_messages = recent_messages[:1] + recent_messages[-10:]
-
-            response = client.chat.completions.create(
+            stream = client.chat.completions.create(
                 model="deepseek-chat",
-                messages=recent_messages
+                messages=recent,
+                stream=True
             )
-            ai_reply = response.choices[0].message.content
-            st.write(ai_reply)
+            ai_reply = st.write_stream(stream)
 
-    st.session_state.messages.append({"role": "assistant", "content": ai_reply})
-    supabase.table("messages").insert({"role": "assistant", "content": ai_reply}).execute()
-    supabase.table("messages").insert({"role": "assistant", "content": ai_reply}).execute()
+    messages.append({"role": "assistant", "content": ai_reply})
 
-    # ==========================================
-    # 7. ⚠️ 核心：自动总结记忆模块（自动触发）
-    # ==========================================
-    # 获取纯聊天记录（不包含总结和系统提示）
-    chat_history = [m for m in st.session_state.messages if m["role"] not in ["system", "summary"]]
-    
-    # 如果聊天记录超过 12 条，并且当前没在总结中
-    if len(chat_history) > 12:
-        with st.spinner("AI 正在整理长期记忆..."):
-            # 取出最前面的 6 条旧对话
-            old_messages = chat_history[:6]
-            old_text = "\n".join([f"{m['role']}: {m['content']}" for m in old_messages])
-            
-            # 让大模型帮我们总结
-            summary_prompt = f"请提取以下对话中关于用户的核心信息（如身份、喜好、重要事件等），用一句话简洁总结：\n\n{old_text}"
-            summary_response = client.chat.completions.create(
-                model="deepseek-chat",
-                messages=[{"role": "user", "content": summary_prompt}]
-            )
-            summary_text = summary_response.choices[0].message.content
-            
-            # 把总结存入数据库
-            supabase.table("messages").insert({"role": "summary", "content": summary_text}).execute()
-            
-            # ⚠️ 为了节省空间，我们可以把库里的那 6 条旧聊天记录删掉（可选，为了防堆积）
-            # 因为 Supabase 没有按条件删除前 N 条的简单语法，这里为了稳妥，我们只在 session 里清理
-            
-            # 更新当前对话的系统提示词，把新总结加进去
-            new_system_prompt = st.session_state.messages[0]["content"] + f"\n- {summary_text}"
-            st.session_state.messages[0]["content"] = new_system_prompt
-            
-            # 标记这条总结也在 session 里（不让页面显示）
-            st.session_state.messages.insert(1, {"role": "summary", "content": summary_text})
-            
-            # 删掉 session 里的那 6 条旧对话，保持轻量
-            for msg in old_messages:
-                st.session_state.messages.remove(msg)
-            
-            st.rerun() # 刷新页面以应用新记忆
+    # 只把默认会话同步到云端数据库，避免多会话混存
+    if st.session_state.current_session == "默认会话":
+        try:
+            supabase.table("messages").insert({"role": "user", "content": prompt}).execute()
+            supabase.table("messages").insert({"role": "assistant", "content": ai_reply}).execute()
+        except Exception:
+            pass
