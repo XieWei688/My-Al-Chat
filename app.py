@@ -10,8 +10,13 @@ st.title("🤖 我的专属 AI 助手")
 client = OpenAI(api_key=st.secrets["DEEPSEEK_API_KEY"], base_url="https://api.deepseek.com")
 url = st.secrets["SUPABASE_URL"]
 key = st.secrets["SUPABASE_KEY"]
-supabase: Client = create_client(url, key)
-
+try:
+    supabase: Client = create_client(url, key)
+    # 测试一下连接，如果数据库还在醒来，这里会卡住或报错
+    supabase.table("messages").select("id").limit(1).execute()
+except Exception as e:
+    st.warning("⏳ 数据库正在苏醒中，请等 30 秒后刷新页面...")
+    st.stop()  # 停止执行后面代码，避免红色报错
 # 3. 初始化云端内存
 if "messages" not in st.session_state:
     # 从云端拉取所有记录
