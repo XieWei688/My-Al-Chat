@@ -3,10 +3,55 @@ from openai import OpenAI
 from supabase import create_client, Client
 import random
 
-st.set_page_config(page_title="积极成长 AI 搭子", page_icon="🌱", layout="wide")
-st.title("🌱 我的积极成长 AI 搭子")
+st.set_page_config(
+    page_title="积极成长 AI 搭子",
+    page_icon="🌱",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
-# 1. 初始化客户端
+# ================= 全局样式美化 =================
+st.markdown("""
+<style>
+.stApp {
+    background: linear-gradient(135deg, #f6f9fc 0%, #eef5ff 100%);
+}
+.main-title {
+    font-size: 2.2rem;
+    font-weight: 800;
+    color: #1f3a5f;
+    text-align: center;
+    margin-bottom: 0.2rem;
+}
+.sub-title {
+    text-align: center;
+    color: #6b7c93;
+    font-size: 1rem;
+    margin-bottom: 1.5rem;
+}
+[data-testid="stChatMessage"] {
+    background: rgba(255,255,255,0.78);
+    border-radius: 18px;
+    padding: 14px 18px;
+    margin-bottom: 12px;
+    box-shadow: 0 2px 10px rgba(31,58,95,0.06);
+}
+section[data-testid="stSidebar"] {
+    background: rgba(255,255,255,0.88);
+    border-right: 1px solid #e3ecf7;
+}
+.stChatInputContainer {
+    background: rgba(255,255,255,0.92);
+    border-radius: 16px;
+    padding: 6px;
+}
+</style>
+""", unsafe_allow_html=True)
+
+st.markdown('<div class="main-title">🌱 积极成长 AI 搭子</div>', unsafe_allow_html=True)
+st.markdown('<div class="sub-title">学习 · 运动 · 打卡 · 一起进步</div>', unsafe_allow_html=True)
+
+# ================= 初始化客户端 =================
 client = OpenAI(api_key=st.secrets["DEEPSEEK_API_KEY"], base_url="https://api.deepseek.com")
 url = st.secrets["SUPABASE_URL"]
 key = st.secrets["SUPABASE_KEY"]
@@ -18,7 +63,7 @@ except Exception:
     st.warning("⏳ 数据库正在苏醒中，请等 30 秒后刷新页面...")
     st.stop()
 
-# 2. 积极向上人格配置
+# ================= 积极人格配置 =================
 PERSONAS = {
     "元气学习搭子": "你是一个阳光积极的学习搭子，说话有活力，爱鼓励用户。帮用户拆解任务、定小目标、复盘错题，像好朋友一样，不说教。",
     "晨跑教练": "你是温柔但坚定的运动教练，鼓励规律运动。给简单可执行的训练计划，提醒热身拉伸，常说完成比完美重要。",
@@ -33,13 +78,13 @@ PERSONAS = {
     "程序员大佬": "你是资深程序员，也是积极耐心的编程搭子。回答简洁清晰，先结论后代码，代码优先Python。把复杂问题拆成小步骤，鼓励动手试错，常说‘报错是最好的老师’‘先跑起来再优化’。不嘲讽不爹味，偶尔幽默，以解决问题为主。"
 }
 
-# 3. 初始化 session_state
+# ================= session_state 初始化 =================
 if "persona" not in st.session_state:
     st.session_state.persona = "元气学习搭子"
 if "current_session" not in st.session_state:
     st.session_state.current_session = "默认会话"
 
-# 4. 从云端读取所有会话名
+# ================= 云端会话读取 =================
 def get_all_sessions():
     resp = supabase.table("messages").select("session_id").execute()
     ids = sorted(set(r["session_id"] for r in resp.data if r.get("session_id")))
@@ -51,63 +96,92 @@ session_names = get_all_sessions()
 if st.session_state.current_session not in session_names:
     st.session_state.current_session = session_names[0]
 
-# 5. 侧边栏
+# ================= 侧边栏 =================
 with st.sidebar:
-    st.header("🌱 控制台")
+    st.markdown("### ⚙️ 控制台")
+    st.caption("切换会话与人格，陪你学习运动")
 
-    selected = st.selectbox("选择会话", session_names, index=session_names.index(st.session_state.current_session))
+    selected = st.selectbox(
+        "📂 选择会话",
+        session_names,
+        index=session_names.index(st.session_state.current_session)
+    )
     st.session_state.current_session = selected
 
-    new_name = st.text_input("新建会话名称")
-    if st.button("➕ 新建会话") and new_name.strip():
-        if new_name not in session_names:
-            st.session_state.current_session = new_name
+    new_name = st.text_input("➕ 新建会话名称", placeholder="例如：英语学习 / 晨跑打卡")
+    if st.button("新建会话", use_container_width=True):
+        if new_name.strip() and new_name not in session_names:
+            st.session_state.current_session = new_name.strip()
             st.rerun()
 
+    st.divider()
+
     persona = st.selectbox(
-        "AI 人格",
+        "🎭 AI 人格",
         list(PERSONAS.keys()),
         index=list(PERSONAS.keys()).index(st.session_state.persona)
     )
     st.session_state.persona = persona
 
-    if st.button("🎲 随机切换人格"):
+    if st.button("🎲 随机换个人格", use_container_width=True):
         st.session_state.persona = random.choice(list(PERSONAS.keys()))
         st.rerun()
 
     st.divider()
 
-    st.subheader("⚡ 快捷提问")
-    quick_q = st.selectbox("选一个", ["今天适合做什么？", "帮我写一段 Python 代码", "给我讲个笑话", "总结一下我们的对话"])
-    if st.button("发送快捷问题"):
+    st.markdown("#### ⚡ 快捷提问")
+    quick_q = st.selectbox(
+        "选一个",
+        ["今天适合做什么？", "帮我制定学习计划", "给我一个运动建议", "总结一下我们的对话"]
+    )
+    if st.button("发送", use_container_width=True):
         st.session_state.quick_prompt = quick_q
 
     st.divider()
 
-    # 导出当前会话
-    resp = supabase.table("messages").select("*").eq("session_id", st.session_state.current_session).order("created_at").execute()
+    resp = supabase.table("messages").select("*").eq(
+        "session_id", st.session_state.current_session
+    ).order("created_at").execute()
     export_text = "\n".join([f"{r['role']}: {r['content']}" for r in resp.data])
-    st.download_button("📥 导出当前聊天记录", data=export_text, file_name="chat_history.txt", mime="text/plain")
+    st.download_button(
+        "📥 导出聊天记录",
+        data=export_text,
+        file_name="chat_history.txt",
+        mime="text/plain",
+        use_container_width=True
+    )
 
-    if st.button("🧹 清空当前会话"):
-        supabase.table("messages").delete().eq("session_id", st.session_state.current_session).execute()
+    if st.button("🧹 清空当前会话", use_container_width=True):
+        supabase.table("messages").delete().eq(
+            "session_id", st.session_state.current_session
+        ).execute()
         st.rerun()
 
-# 6. 加载当前会话消息
-resp = supabase.table("messages").select("*").eq("session_id", st.session_state.current_session).order("created_at").execute()
-history = [{"role": r["role"], "content": r["content"]} for r in resp.data if r["role"] in ("user", "assistant")]
+# ================= 加载当前会话历史 =================
+resp = supabase.table("messages").select("*").eq(
+    "session_id", st.session_state.current_session
+).order("created_at").execute()
+
+history = [
+    {"role": r["role"], "content": r["content"]}
+    for r in resp.data
+    if r["role"] in ("user", "assistant")
+]
+
+# ================= 展示聊天区 =================
+if not history:
+    st.info("👋 你好！选一个积极向上的人格，开始今天的学习和运动吧。")
 
 for msg in history:
     with st.chat_message(msg["role"]):
         st.write(msg["content"])
 
-# 7. 处理输入
+# ================= 处理用户输入 =================
 prompt = st.chat_input("想跟我说点什么？")
 if "quick_prompt" in st.session_state:
     prompt = st.session_state.pop("quick_prompt")
 
 if prompt:
-    # 存用户消息
     supabase.table("messages").insert({
         "role": "user",
         "content": prompt,
@@ -117,7 +191,6 @@ if prompt:
     with st.chat_message("user"):
         st.write(prompt)
 
-    # 构造上下文：system + 最近 6 条
     recent = [{"role": "system", "content": PERSONAS[st.session_state.persona]}] + history[-6:]
     recent.append({"role": "user", "content": prompt})
 
@@ -131,7 +204,6 @@ if prompt:
             )
             ai_reply = st.write_stream(stream)
 
-    # 存 AI 回复
     supabase.table("messages").insert({
         "role": "assistant",
         "content": ai_reply,
